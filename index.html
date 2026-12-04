@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Durumlisten Amager</title>
+
+  <!-- iPhone / PWA-venlige meta-tags til "Føj til hjemmeskærm" -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Durumlisten" />
+  <meta name="theme-color" content="#FAF7F2" />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            sand: {
+              50: '#FAF7F2',
+              100: '#F3EDE2',
+              200: '#E7DFD3',
+              300: '#D6C9B8',
+            },
+            charcoal: {
+              900: '#1F1D1A',
+              700: '#423E38',
+              500: '#6B645B',
+            },
+            chili: {
+              500: '#C84B31',
+              600: '#A93B24',
+              50: '#FDF2EF',
+            },
+            tahini: {
+              500: '#D99B26',
+              100: '#FBF3E0',
+            },
+            herb: {
+              600: '#2D6A4F',
+              500: '#3B8263',
+              50: '#EDF7F2',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Leaflet CSS & JS (Interaktivt kort) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js (Statistik & Analyse) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #1F1D1A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    input[type="range"] {
+      accent-color: #C84B31;
+      cursor: pointer;
+    }
+
+    /* Skjul scrollbar på horisontale filter-pills på mobil */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Leaflet popup tilpasning */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px;
+      padding: 4px;
+      box-shadow: 0 10px 25px -5px rgba(31, 29, 26, 0.18);
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px;
+    }
+
+    /* Custom kort-markører */
+    .custom-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 11px;
+      border-radius: 9999px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s ease;
+    }
+    .custom-pin:hover {
+      transform: scale(1.15);
+      z-index: 1000 !important;
+    }
+
+    /* Spinner animation */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spin 0.75s linear infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-chili-500 selection:text-white pb-20 sm:pb-8">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-sand-50/95 backdrop-blur-md border-b border-sand-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-chili-500 text-white flex items-center justify-center shadow-sm text-xl shrink-0">
+            🌯
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-charcoal-900 leading-tight truncate">
+              Durumlisten Amager
+            </h1>
+            <p id="sync-status-text" class="text-[11px] sm:text-xs text-charcoal-500 font-medium truncate">
+              Forbinder til Google Sheets...
+            </p>
+          </div>
+        </div>
+
+        <!-- Handlingsknapper -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="btn-sync"
+            onclick="fetchPlacesFromSheet(true)"
+            title="Hent nyeste data fra Google Sheets"
+            class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-sand-100 text-charcoal-900 border border-sand-200 text-xs sm:text-sm font-semibold transition active:scale-95"
+          >
+            <svg id="sync-icon" class="w-4 h-4 text-herb-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            <span class="hidden sm:inline">Synkroniser</span>
+          </button>
+
+          <button
+            onclick="openModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-chili-500 hover:bg-chili-600 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>Tilføj sted</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- OFFLINE / CACHE BANNER -->
+  <div id="offline-banner" class="hidden bg-tahini-100 border-b border-tahini-500/30 text-charcoal-900 px-4 py-2 text-xs font-medium text-center">
+    ⚠️ Kunne ikke nå Google Sheets – viser senest gemte kopi fra din enhed.
+  </div>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+    <!-- LOADING INDICATOR (vises ved første load hvis ingen cache) -->
+    <div id="initial-loader" class="hidden bg-white rounded-2xl border border-sand-200 p-10 text-center space-y-3 shadow-sm">
+      <div class="w-9 h-9 border-4 border-sand-200 border-t-chili-500 rounded-full animate-spin-fast mx-auto"></div>
+      <p class="text-sm font-semibold text-charcoal-700">Henter Amagers durumsteder fra Google Sheets...</p>
+    </div>
+
+    <!-- KPI DASHBOARD -->
+    <section id="kpi-dashboard" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Fyldes dynamisk via JS -->
+    </section>
+
+    <!-- DESKTOP NAVIGATION FANER -->
+    <nav class="hidden sm:flex items-center gap-2 bg-sand-100 p-1.5 rounded-2xl w-fit border border-sand-200">
+      <button
+        id="tab-btn-list"
+        onclick="switchTab('list')"
+        class="px-5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-white text-charcoal-900 shadow-sm"
+      >
+        <span>🏆</span> Liste
+      </button>
+      <button
+        id="tab-btn-map"
+        onclick="switchTab('map')"
+        class="px-5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-charcoal-500 hover:text-charcoal-900"
+      >
+        <span>🗺️</span> Kort
+      </button>
+      <button
+        id="tab-btn-stats"
+        onclick="switchTab('stats')"
+        class="px-5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-charcoal-500 hover:text-charcoal-900"
+      >
+        <span>📊</span> Statistik
+      </button>
+    </nav>
+
+    <!-- ==================== FANE 1: LISTE ==================== -->
+    <section id="tab-list" class="space-y-4">
+      <!-- Søgning, Sortering & Visning -->
+      <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm space-y-3">
+        <div class="flex flex-col md:flex-row gap-2.5">
+          <!-- Søgefelt -->
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-charcoal-500 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="Søg efter navn, adresse eller noter..."
+              oninput="renderList()"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500 transition"
+            />
+          </div>
+
+          <!-- Sortering + Visning -->
+          <div class="flex items-center gap-2">
+            <select
+              id="sort-select"
+              onchange="renderList()"
+              class="flex-1 md:flex-none px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm font-medium text-charcoal-900 focus:outline-none focus:ring-2 focus:ring-chili-500/30"
+            >
+              <option value="rank">Rangering (bedst først)</option>
+              <option value="name_asc">Navn (A–Å)</option>
+              <option value="price_asc">Pris (lavest først)</option>
+              <option value="kr_point_asc">Kr. pr. point (bedste value)</option>
+              <option value="date_desc">Nyeste besøg</option>
+            </select>
+
+            <!-- Skift visning (Kort / Tabel) -->
+            <div class="inline-flex rounded-xl bg-sand-100 p-1 border border-sand-200 shrink-0">
+              <button
+                id="view-cards-btn"
+                onclick="setViewMode('cards')"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-charcoal-900 shadow-sm transition"
+              >
+                Kort
+              </button>
+              <button
+                id="view-table-btn"
+                onclick="setViewMode('table')"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold text-charcoal-500 hover:text-charcoal-900 transition"
+              >
+                Tabel
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hurtig-filter pills (horisontal scroll på mobil) -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-sand-100">
+          <button
+            id="pill-all"
+            onclick="setStatusFilter('all')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border border-charcoal-900 bg-charcoal-900 text-white transition"
+          >
+            Alle
+          </button>
+          <button
+            id="pill-rated"
+            onclick="setStatusFilter('rated')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-charcoal-500 transition"
+          >
+            Kun testede
+          </button>
+          <button
+            id="pill-unrated"
+            onclick="setStatusFilter('unrated')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-charcoal-500 transition"
+          >
+            Ikke testet
+          </button>
+          <span class="text-sand-300 shrink-0">|</span>
+          <button
+            id="filter-homemade"
+            onclick="toggleQuickFilter('homemade')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-chili-500/50 transition"
+          >
+            🫓 Hjemmelavet brød
+          </button>
+          <button
+            id="filter-hummus"
+            onclick="toggleQuickFilter('hummus')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-chili-500/50 transition"
+          >
+            🥣 Gratis hummus
+          </button>
+          <button
+            id="filter-drunk"
+            onclick="toggleQuickFilter('drunk')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-chili-500/50 transition"
+          >
+            🍻 Fuld-testet
+          </button>
+          <span id="results-count" class="ml-auto shrink-0 text-xs font-medium text-charcoal-500 pl-2"></span>
+        </div>
+      </div>
+
+      <!-- Resultat-container (Cards eller Tabel) -->
+      <div id="list-container"></div>
+    </section>
+
+    <!-- ==================== FANE 2: INTERAKTIVT KORT ==================== -->
+    <section id="tab-map" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-charcoal-900">Kort over Amagers durumsteder</h2>
+            <p class="text-xs text-charcoal-500">Tryk på en markør for score, Google Maps-rute eller vurdering.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs font-medium">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-tahini-500 inline-block"></span> Høj (7+) / #1
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-herb-600 inline-block"></span> God (6–7)
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-chili-500 inline-block"></span> Middel (&lt;6)
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-charcoal-500/60 inline-block"></span> Ikke testet
+            </span>
+          </div>
+        </div>
+        <div id="map" class="w-full h-[65vh] min-h-[420px] rounded-xl overflow-hidden border border-sand-200 z-10"></div>
+      </div>
+    </section>
+
+    <!-- ==================== FANE 3: STATISTIK ==================== -->
+    <section id="tab-stats" class="hidden space-y-5">
+      <div id="stats-empty" class="hidden bg-white rounded-2xl border border-sand-200 p-10 text-center">
+        <p class="text-charcoal-500 text-sm">Der er endnu ingen testede steder at vise statistik for. Vurdér dit første sted for at se graferne!</p>
+      </div>
+
+      <div id="stats-content" class="space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Graf 1: Top 10 samlet score -->
+          <div class="bg-white rounded-2xl border border-sand-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-charcoal-900 mb-1">Top 10 – Samlet score</h3>
+            <p class="text-xs text-charcoal-500 mb-4">Vægtet totalscore (skala 1–10) for de højest bedømte steder</p>
+            <div class="relative h-72">
+              <canvas id="chart-scores"></canvas>
+            </div>
+          </div>
+
+          <!-- Graf 2: Pris vs. Samlet score -->
+          <div class="bg-white rounded-2xl border border-sand-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-charcoal-900 mb-1">Pris vs. Samlet score</h3>
+            <p class="text-xs text-charcoal-500 mb-4">Øverst til venstre = billigst og bedst (højeste value)</p>
+            <div class="relative h-72">
+              <canvas id="chart-scatter"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- Graf 3: Kategori-gennemsnit -->
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-sand-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-charcoal-900 mb-1">Gennemsnit pr. kategori</h3>
+            <p class="text-xs text-charcoal-500 mb-4">Gennemsnitlig karakter på tværs af alle testede steder på Amager</p>
+            <div class="relative h-64">
+              <canvas id="chart-categories"></canvas>
+            </div>
+          </div>
+
+          <!-- Vægtningsformel -->
+          <div class="bg-white rounded-2xl border border-sand-200 p-5 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="text-base font-bold text-charcoal-900 mb-1">Vægtning i scoren</h3>
+              <p class="text-xs text-charcoal-500 mb-4">Beregnes automatisk og gemmes i Google Sheets:</p>
+              <ul class="space-y-2.5 text-sm">
+                <li class="flex items-center justify-between">
+                  <span class="font-medium text-charcoal-700">🥩 Kød</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-chili-50 text-chili-600 font-bold text-xs">35 %</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="font-medium text-charcoal-700">🫓 Brød</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-sand-100 text-charcoal-900 font-bold text-xs">25 %</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="font-medium text-charcoal-700">🥗 Grønt &amp; Dressing</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-sand-100 text-charcoal-900 font-bold text-xs">15 %</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="font-medium text-charcoal-700">📏 Størrelse / Mæthed</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-sand-100 text-charcoal-900 font-bold text-xs">15 %</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="font-medium text-charcoal-700">🌶️ Chili</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-sand-100 text-charcoal-900 font-bold text-xs">10 %</span>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-5 pt-4 border-t border-sand-100 text-xs text-charcoal-500">
+              <strong class="text-charcoal-900">Kr. pr. point:</strong> Pris (kr.) / Samlet score. Jo lavere, desto bedre køb.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MOBIL BUND-NAVIGATION ==================== -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-sand-200 px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+    <div class="grid grid-cols-3 gap-2">
+      <button
+        id="mob-tab-list"
+        onclick="switchTab('list')"
+        class="flex flex-col items-center justify-center py-1.5 rounded-xl text-chili-600 bg-chili-50 font-bold text-xs transition"
+      >
+        <span class="text-base leading-none mb-0.5">🏆</span>
+        Liste
+      </button>
+      <button
+        id="mob-tab-map"
+        onclick="switchTab('map')"
+        class="flex flex-col items-center justify-center py-1.5 rounded-xl text-charcoal-500 font-semibold text-xs transition"
+      >
+        <span class="text-base leading-none mb-0.5">🗺️</span>
+        Kort
+      </button>
+      <button
+        id="mob-tab-stats"
+        onclick="switchTab('stats')"
+        class="flex flex-col items-center justify-center py-1.5 rounded-xl text-charcoal-500 font-semibold text-xs transition"
+      >
+        <span class="text-base leading-none mb-0.5">📊</span>
+        Statistik
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: VURDÉR / REDIGER / TILFØJ STED ==================== -->
+  <div id="place-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-charcoal-900/50 backdrop-blur-xs sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-sand-200 w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-sand-200 bg-sand-50 shrink-0">
+        <h2 id="modal-title" class="text-lg font-extrabold text-charcoal-900">Vurdér sted</h2>
+        <button type="button" onclick="closeModal()" class="p-2 rounded-xl text-charcoal-500 hover:bg-sand-200/60 hover:text-charcoal-900 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Form -->
+      <form id="place-form" onsubmit="savePlaceToSheet(event)" class="p-5 space-y-4 overflow-y-auto flex-1">
+        <!-- Fejlbesked-boks (f.eks. forkert pinkode) -->
+        <div id="modal-error" class="hidden rounded-xl bg-chili-50 border border-chili-500/40 text-chili-600 px-4 py-3 text-xs font-bold"></div>
+
+        <!-- Basis-info -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-bold text-charcoal-700 mb-1">Navn *</label>
+            <input
+              id="field-name"
+              type="text"
+              required
+              placeholder="F.eks. Smiley Kebab"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-charcoal-700 mb-1">Adresse *</label>
+            <input
+              id="field-address"
+              type="text"
+              required
+              placeholder="F.eks. Amagerbrogade 106"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-charcoal-700 mb-1">Pris (kr.)</label>
+            <input
+              id="field-price"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="F.eks. 65"
+              oninput="updateLivePreview()"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-charcoal-700 mb-1">Besøgsdato</label>
+            <input
+              id="field-date"
+              type="date"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+            />
+          </div>
+        </div>
+
+        <!-- Ja/Nej Toggles -->
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-sand-50 border border-sand-200 rounded-xl p-2.5 text-center">
+            <span class="block text-[11px] font-bold text-charcoal-700 mb-1.5">Hjemmelavet brød?</span>
+            <button type="button" id="toggle-homemade" onclick="toggleYesNo('homemade')" class="w-full py-1.5 rounded-lg text-xs font-bold transition bg-white border border-sand-200 text-charcoal-500">Nej</button>
+          </div>
+          <div class="bg-sand-50 border border-sand-200 rounded-xl p-2.5 text-center">
+            <span class="block text-[11px] font-bold text-charcoal-700 mb-1.5">Gratis Hummus?</span>
+            <button type="button" id="toggle-hummus" onclick="toggleYesNo('hummus')" class="w-full py-1.5 rounded-lg text-xs font-bold transition bg-white border border-sand-200 text-charcoal-500">Nej</button>
+          </div>
+          <div class="bg-sand-50 border border-sand-200 rounded-xl p-2.5 text-center">
+            <span class="block text-[11px] font-bold text-charcoal-700 mb-1.5">Fuld?</span>
+            <button type="button" id="toggle-drunk" onclick="toggleYesNo('drunk')" class="w-full py-1.5 rounded-lg text-xs font-bold transition bg-white border border-sand-200 text-charcoal-500">Nej</button>
+          </div>
+        </div>
+
+        <!-- Vurderings-sektion -->
+        <div class="bg-sand-50 rounded-2xl border border-sand-200 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="field-is-rated" type="checkbox" onchange="toggleRatingSection()" class="w-4 h-4 rounded accent-chili-500" />
+              <span class="text-sm font-bold text-charcoal-900">Tilføj / rediger karakterer (1–10)</span>
+            </label>
+          </div>
+
+          <div id="sliders-wrapper" class="space-y-3 pt-1">
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-charcoal-700">🫓 Brød <span class="text-charcoal-500 font-normal">(25%)</span></span>
+                <span id="val-broed" class="font-extrabold text-chili-600">6</span>
+              </div>
+              <input id="slider-broed" type="range" min="1" max="10" step="1" value="6" oninput="updateLivePreview()" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-charcoal-700">🥩 Kød <span class="text-charcoal-500 font-normal">(35%)</span></span>
+                <span id="val-koed" class="font-extrabold text-chili-600">6</span>
+              </div>
+              <input id="slider-koed" type="range" min="1" max="10" step="1" value="6" oninput="updateLivePreview()" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-charcoal-700">🥗 Grønt &amp; Dressing <span class="text-charcoal-500 font-normal">(15%)</span></span>
+                <span id="val-groent" class="font-extrabold text-chili-600">6</span>
+              </div>
+              <input id="slider-groent" type="range" min="1" max="10" step="1" value="6" oninput="updateLivePreview()" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-charcoal-700">🌶️ Chili <span class="text-charcoal-500 font-normal">(10%)</span></span>
+                <span id="val-chili" class="font-extrabold text-chili-600">6</span>
+              </div>
+              <input id="slider-chili" type="range" min="1" max="10" step="1" value="6" oninput="updateLivePreview()" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1">
+                <span class="text-charcoal-700">📏 Størrelse / Mæthed <span class="text-charcoal-500 font-normal">(15%)</span></span>
+                <span id="val-stoerrelse" class="font-extrabold text-chili-600">6</span>
+              </div>
+              <input id="slider-stoerrelse" type="range" min="1" max="10" step="1" value="6" oninput="updateLivePreview()" class="w-full" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Noter -->
+        <div>
+          <label class="block text-xs font-bold text-charcoal-700 mb-1">Service-niveau / Oplevelser / Andet</label>
+          <textarea
+            id="field-notes"
+            rows="2"
+            placeholder="F.eks. Provinsstyle durum på den gode måde. Blev lavet hurtigt..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-sand-50 border border-sand-200 text-sm focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+          ></textarea>
+        </div>
+
+        <!-- Live forhåndsvisning -->
+        <div class="flex items-center justify-between bg-charcoal-900 text-white rounded-2xl px-4 py-3">
+          <div>
+            <span class="block text-[10px] uppercase tracking-wider text-sand-300 font-semibold">Samlet score</span>
+            <span id="preview-score" class="text-2xl font-extrabold text-tahini-500">–</span>
+          </div>
+          <div class="text-right">
+            <span class="block text-[10px] uppercase tracking-wider text-sand-300 font-semibold">Kr. pr. point</span>
+            <span id="preview-kr-point" class="text-lg font-bold text-white">–</span>
+          </div>
+        </div>
+
+        <!-- Pinkode felt -->
+        <div class="bg-tahini-100/60 border border-tahini-500/30 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="field-pin" class="text-xs font-bold text-charcoal-900">🔒 Pinkode for at gemme i Google Sheets *</label>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-charcoal-700 cursor-pointer">
+              <input id="field-remember-pin" type="checkbox" checked class="rounded accent-chili-500" />
+              Husk i session
+            </label>
+          </div>
+          <input
+            id="field-pin"
+            type="password"
+            inputmode="numeric"
+            required
+            placeholder="Indtast din pinkode..."
+            class="w-full px-3.5 py-2 rounded-xl bg-white border border-sand-200 text-sm font-semibold tracking-widest focus:outline-none focus:ring-2 focus:ring-chili-500/30 focus:border-chili-500"
+          />
+        </div>
+
+        <!-- Handlingsknapper -->
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onclick="closeModal()"
+            class="px-4 py-2.5 rounded-xl bg-sand-100 hover:bg-sand-200 text-charcoal-700 text-sm font-semibold transition"
+          >
+            Annuller
+          </button>
+          <button
+            id="btn-save-sheet"
+            type="submit"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-chili-500 hover:bg-chili-600 disabled:opacity-60 text-white text-sm font-bold shadow-sm transition active:scale-95 min-w-[170px]"
+          >
+            <span id="save-btn-text">Gem i Google Sheets</span>
+            <span id="save-btn-spinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin-fast"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFIKATION ==================== -->
+  <div id="toast" class="fixed bottom-20 sm:bottom-5 right-4 sm:right-5 z-[70] hidden items-center gap-2 bg-charcoal-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium max-w-[90vw]">
+    <span id="toast-text"></span>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // Google Apps Script Web App URL
+    const API_URL = "https://script.google.com/macros/s/AKfycbzujrny6B1pxSqbVjzEdbA8UspSV833W1yvpwNdWFk74M46BOERkwa-X7DlPgBbM9uh8g/exec";
+    const CACHE_KEY = "durumlisten_amager_sheet_cache_v1";
+    const PIN_SESSION_KEY = "durumlisten_amager_pin";
+
+    // Indbygget koordinat-opslagstabel til Amager (ingen geocoding API-kald nødvendige)
+    const EXACT_COORDS = {
+      "smiley kebab": [55.6634, 12.6012],
+      "smørhullet": [55.6648, 12.6054],
+      "city kebab": [55.6584, 12.6062],
+      "amager kebaben 2001": [55.6665, 12.6001],
+      "bella italia": [55.6225, 12.6168],
+      "bellano pizzeria & grill": [55.6612, 12.6085],
+      "bolan pizzeria & grill house": [55.6562, 12.6134],
+      "casalinga italiana": [55.6642, 12.6152],
+      "chili grill kebab": [55.6368, 12.6438],
+      "diego's pizzaria": [55.6566, 12.6182],
+      "esparia pizzaria kastrup": [55.6382, 12.6142],
+      "esperia pizzaria kastrup": [55.6382, 12.6142],
+      "esperia pizza": [55.6508, 12.6258],
+      "havnens bbq": [55.6725, 12.5928],
+      "kebab no.1": [55.6435, 12.6122],
+      "kebabistan": [55.6582, 12.6058],
+      "la bufala": [55.6185, 12.6002],
+      "lion kebab": [55.6645, 12.6018],
+      "metro kebaben": [55.6618, 12.6165],
+      "milas pizzeria": [55.6272, 12.6162],
+      "peperone pizzaria": [55.6602, 12.6158],
+      "pita kebab": [55.6462, 12.6114],
+      "royal burger & shawarma": [55.6312, 12.5785],
+      "saranda pizzaria": [55.6638, 12.6245],
+      "shish": [55.6608, 12.6042],
+      "silas": [55.6552, 12.6078],
+      "silas pizza & kebab": [55.6565, 12.6068],
+      "spice kebab & pizza": [55.6592, 12.6055],
+      "dönr": [55.6475, 12.6115],
+      "amager berlin döner": [55.6535, 12.6085],
+      "tino's pizzeria": [55.6736, 12.5920],
+      "da misto pizzeria": [55.6656, 12.5818],
+      "bryggens pizzaria": [55.6654, 12.5824],
+      "ponte vecchio": [55.6640, 12.5762],
+      "flo´s pizza": [55.6586, 12.6057],
+      "pizza art": [55.6560, 12.6072],
+      "piccola italia": [55.6522, 12.6090],
+      "il molino pizzeria amagerbrogade": [55.6498, 12.6102],
+      "piccolo mondo": [55.6639, 12.6198],
+      "piccolo pizzeria": [55.6512, 12.6060],
+      "foodcorner": [55.6352, 12.5782],
+      "roman pizza ørestad": [55.6218, 12.5772]
+    };
+
+    // Gade-baseret fallback hvis et nyt sted tilføjes på en kendt Amager-vej
+    const STREET_COORDS = [
+      { key: "amagerbrogade", coords: [55.656, 12.607] },
+      { key: "amagerbro torv", coords: [55.6634, 12.6012] },
+      { key: "holmbladsgade", coords: [55.6642, 12.615] },
+      { key: "øresundsvej", coords: [55.6565, 12.616] },
+      { key: "kastrupvej", coords: [55.650, 12.625] },
+      { key: "kastruplundgade", coords: [55.6368, 12.6438] },
+      { key: "amager landevej", coords: [55.629, 12.615] },
+      { key: "torvegade", coords: [55.6725, 12.5928] },
+      { key: "englandsvej", coords: [55.636, 12.603] },
+      { key: "ørestads", coords: [55.631, 12.578] },
+      { key: "islands brygge", coords: [55.664, 12.577] },
+      { key: "leifsgade", coords: [55.6655, 12.582] },
+      { key: "lergravsvej", coords: [55.6618, 12.6165] },
+      { key: "tingvej", coords: [55.6552, 12.6078] },
+      { key: "østrigsgade", coords: [55.6602, 12.6158] },
+      { key: "frankrigshusene", coords: [55.6612, 12.6085] }
+    ];
+
+    // App State
+    let places = [];
+    let currentTab = 'list';
+    let viewMode = 'cards';
+    let statusFilter = 'all'; // 'all' | 'rated' | 'unrated'
+    let quickFilters = { homemade: false, hummus: false, drunk: false };
+    let modalToggles = { homemade: false, hummus: false, drunk: false };
+
+    let mapInstance = null;
+    let markersLayer = null;
+    let chartInstances = {};
+
+    // ==================== PARSING & KOORDINATER ====================
+    function parseNum(val) {
+      if (val === null || val === undefined || val === "") return null;
+      if (typeof val === "number") return isNaN(val) ? null : val;
+      const cleaned = String(val).replace(",", ".").trim();
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? null : num;
+    }
+
+    function parseBool(val) {
+      if (typeof val === "boolean") return val;
+      const s = String(val || "").trim().toLowerCase();
+      return s === "ja" || s === "yes" || s === "true" || s === "1";
+    }
+
+    function normalizeDateForInput(val) {
+      if (!val) return "";
+      const s = String(val).trim();
+      if (s.toLowerCase() === "ukendt") return "";
+      // ISO dato (f.eks. 2026-11-15T00:00:00.000Z eller 2026-11-15)
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        return s.substring(0, 10);
+      }
+      // Dansk format DD.MM.YYYY
+      const dkMatch = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+      if (dkMatch) {
+        return `${dkMatch[3]}-${dkMatch[2].padStart(2, '0')}-${dkMatch[1].padStart(2, '0')}`;
+      }
+      return "";
+    }
+
+    function getCoordinates(name, address) {
+      const nKey = String(name || "").trim().toLowerCase();
+      if (EXACT_COORDS[nKey]) return EXACT_COORDS[nKey];
+
+      const aKey = String(address || "").trim().toLowerCase();
+      for (const item of STREET_COORDS) {
+        if (aKey.includes(item.key)) {
+          // Deterministisk lille forskydning ud fra navnet, så to steder på samme vej ikke overlapper 100%
+          let hash = 0;
+          for (let i = 0; i < nKey.length; i++) hash = ((hash << 5) - hash) + nKey.charCodeAt(i);
+          const jitterLat = ((hash % 100) / 100) * 0.0025;
+          const jitterLng = (((hash >> 3) % 100) / 100) * 0.0025;
+          return [item.coords[0] + jitterLat, item.coords[1] + jitterLng];
+        }
+      }
+      return [55.655, 12.605]; // Amager centrum fallback
+    }
+
+    // Konvertér rå række fra Google Sheets JSON til intern model
+    function mapSheetRowToPlace(row, idx) {
+      const name = String(row["Navn"] || "").trim();
+      const address = String(row["Adresse"] || "").trim();
+      const broed = parseNum(row["Brød"]);
+      const koed = parseNum(row["Kød"]);
+      const groent = parseNum(row["Grønt & Dressing"]);
+      const chili = parseNum(row["Chili"]);
+      const stoerrelse = parseNum(row["Størrelse / Mæthed3"] ?? row["Størrelse / Mæthed"]);
+      const price = parseNum(row["Pris (kr.)"]);
+
+      // Beregn samlet score hvis karakterer findes, ellers brug arkets værdi hvis > 0
+      let score = null;
+      if (broed !== null && koed !== null && groent !== null && chili !== null && stoerrelse !== null) {
+        const calc = (broed * 0.25) + (koed * 0.35) + (groent * 0.15) + (chili * 0.10) + (stoerrelse * 0.15);
+        score = calc > 0 ? Math.round(calc * 100) / 100 : null;
+      } else {
+        const sheetScore = parseNum(row["Samlet score"]);
+        if (sheetScore && sheetScore > 0) score = Math.round(sheetScore * 100) / 100;
+      }
+
+      const krPerPoint = (score && price && price > 0) ? Math.round((price / score) * 100) / 100 : null;
+      const [lat, lng] = getCoordinates(name, address);
+
+      return {
+        id: String(idx),
+        name,
+        address,
+        price,
+        homemade: parseBool(row["Hjemmelavet brød?"]),
+        hummus: parseBool(row["Gratis Hummus?"]),
+        drunk: parseBool(row["Fuld?"]),
+        broed,
+        koed,
+        groent,
+        chili,
+        stoerrelse,
+        score,
+        krPerPoint,
+        date: normalizeDateForInput(row["Besøgsdato"]),
+        notes: String(row["Service-niveau/Oplevelser/Andet"] || "").trim(),
+        lat,
+        lng,
+        rank: null
+      };
+    }
+
+    // ==================== GOOGLE SHEETS API (GET & POST) ====================
+    async function fetchPlacesFromSheet(manualRefresh = false) {
+      const syncIcon = document.getElementById('sync-icon');
+      const statusText = document.getElementById('sync-status-text');
+      const loader = document.getElementById('initial-loader');
+      const offlineBanner = document.getElementById('offline-banner');
+
+      syncIcon.classList.add('animate-spin-fast');
+      statusText.textContent = "Synkroniserer med Google Sheets...";
+
+      if (places.length === 0) {
+        loader.classList.remove('hidden');
+      }
+
+      try {
+        const res = await fetch(API_URL, { method: "GET" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rawData = await res.json();
+
+        if (!Array.isArray(rawData)) {
+          throw new Error("Uventet dataformat fra Google Sheets");
+        }
+
+        places = rawData
+          .filter(r => r && r["Navn"] && String(r["Navn"]).trim() !== "")
+          .map((r, i) => mapSheetRowToPlace(r, i));
+
+        // Gem i localStorage som offline-backup
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify({
+            updatedAt: new Date().toISOString(),
+            data: rawData
+          }));
+        } catch (e) {}
+
+        offlineBanner.classList.add('hidden');
+        const nowStr = new Date().toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+        statusText.textContent = `Synkroniseret med Google Sheets kl. ${nowStr}`;
+        if (manualRefresh) showToast("Opdateret fra Google Sheets!");
+      } catch (err) {
+        console.error("Fejl ved hentning fra Google Sheets:", err);
+        offlineBanner.classList.remove('hidden');
+        statusText.textContent = "Offline-tilstand (viser cache)";
+
+        // Indlæs cache hvis vi ikke allerede har data i hukommelsen
+        if (places.length === 0) {
+          loadFromCache();
+        }
+        if (manualRefresh) showToast("Kunne ikke forbinde – bruger lokal kopi");
+      } finally {
+        syncIcon.classList.remove('animate-spin-fast');
+        loader.classList.add('hidden');
+        refreshAll();
+      }
+    }
+
+    function loadFromCache() {
+      try {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed.data)) {
+            places = parsed.data
+              .filter(r => r && r["Navn"] && String(r["Navn"]).trim() !== "")
+              .map((r, i) => mapSheetRowToPlace(r, i));
+          }
+        }
+      } catch (e) {
+        console.error("Kunne ikke læse cache:", e);
+      }
+    }
+
+    async function savePlaceToSheet(e) {
+      e.preventDefault();
+      const errorBox = document.getElementById('modal-error');
+      const saveBtn = document.getElementById('btn-save-sheet');
+      const saveText = document.getElementById('save-btn-text');
+      const saveSpinner = document.getElementById('save-btn-spinner');
+
+      errorBox.classList.add('hidden');
+      errorBox.textContent = "";
+
+      const name = document.getElementById('field-name').value.trim();
+      const address = document.getElementById('field-address').value.trim();
+      const priceVal = parseNum(document.getElementById('field-price').value);
+      const isRated = document.getElementById('field-is-rated').checked;
+      const dateVal = document.getElementById('field-date').value;
+      const notes = document.getElementById('field-notes').value.trim();
+      const pin = document.getElementById('field-pin').value.trim();
+      const rememberPin = document.getElementById('field-remember-pin').checked;
+
+      if (!pin) {
+        errorBox.textContent = "Indtast venligst din pinkode for at gemme i Google Sheets.";
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      // Husk pinkode i sessionStorage hvis valgt
+      try {
+        if (rememberPin) sessionStorage.setItem(PIN_SESSION_KEY, pin);
+        else sessionStorage.removeItem(PIN_SESSION_KEY);
+      } catch (err) {}
+
+      const broed = isRated ? parseInt(document.getElementById('slider-broed').value, 10) : "";
+      const koed = isRated ? parseInt(document.getElementById('slider-koed').value, 10) : "";
+      const groent = isRated ? parseInt(document.getElementById('slider-groent').value, 10) : "";
+      const chili = isRated ? parseInt(document.getElementById('slider-chili').value, 10) : "";
+      const stoerrelse = isRated ? parseInt(document.getElementById('slider-stoerrelse').value, 10) : "";
+
+      let samletScore = "";
+      let krPrPoint = "";
+      if (isRated) {
+        const calc = (broed * 0.25) + (koed * 0.35) + (groent * 0.15) + (chili * 0.10) + (stoerrelse * 0.15);
+        samletScore = Math.round(calc * 100) / 100;
+        if (priceVal && priceVal > 0 && samletScore > 0) {
+          krPrPoint = Math.round((priceVal / samletScore) * 100) / 100;
+        }
+      }
+
+      // Præcise kolonnenavne som i Google Sheet
+      const payload = {
+        pin: pin,
+        "Navn": name,
+        "Adresse": address,
+        "Pris (kr.)": priceVal !== null ? priceVal : "",
+        "Hjemmelavet brød?": modalToggles.homemade ? "Ja" : "Nej",
+        "Gratis Hummus?": modalToggles.hummus ? "Ja" : "Nej",
+        "Fuld?": modalToggles.drunk ? "Ja" : "Nej",
+        "Brød": broed,
+        "Kød": koed,
+        "Grønt & Dressing": groent,
+        "Chili": chili,
+        "Størrelse / Mæthed3": stoerrelse,
+        "Samlet score": samletScore,
+        "Kr.pr.point": krPrPoint,
+        "Besøgsdato": isRated ? (dateVal || "") : "",
+        "Service-niveau/Oplevelser/Andet": notes,
+        "Fuld Adresse": `${address}, Danmark`
+      };
+
+      // Loading state på knap
+      saveBtn.disabled = true;
+      saveText.textContent = "Gemmer...";
+      saveSpinner.classList.remove('hidden');
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await res.json();
+
+        if (result.status === "ok") {
+          closeModal();
+          showToast(`"${name}" er gemt i Google Sheets!`);
+          await fetchPlacesFromSheet(false);
+        } else {
+          const msg = result.message || "Kunne ikke gemme. Tjek din pinkode.";
+          errorBox.textContent = `Fejl: ${msg}`;
+          errorBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        console.error("POST fejl:", err);
+        errorBox.textContent = "Netværksfejl: Kunne ikke få kontakt til Google Sheets. Prøv igen.";
+        errorBox.classList.remove('hidden');
+      } finally {
+        saveBtn.disabled = false;
+        saveText.textContent = "Gem i Google Sheets";
+        saveSpinner.classList.add('hidden');
+      }
+    }
+
+    // ==================== RANGERING & FORMATERING ====================
+    function getRankedPlaces() {
+      const ratedScores = places.filter(p => p.score !== null).map(p => p.score);
+      return places.map(p => {
+        let rank = null;
+        if (p.score !== null) {
+          rank = ratedScores.filter(s => s > p.score).length + 1;
+        }
+        return { ...p, rank };
+      });
+    }
+
+    function fmtNum(num, decimals = 2) {
+      if (num === null || num === undefined || isNaN(num)) return '–';
+      return num.toFixed(decimals).replace('.', ',');
+    }
+
+    function fmtDate(isoDate) {
+      if (!isoDate) return 'Ukendt';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // ==================== RENDER KPI DASHBOARD ====================
+    function renderKPIs() {
+      const list = getRankedPlaces();
+      const total = list.length;
+      const rated = list.filter(p => p.score !== null);
+      const pct = total > 0 ? Math.round((rated.length / total) * 100) : 0;
+
+      const topPlace = [...rated].sort((a, b) => b.score - a.score)[0] || null;
+      const bestValue = [...rated.filter(p => p.krPerPoint !== null)].sort((a, b) => a.krPerPoint - b.krPerPoint)[0] || null;
+
+      const withPrice = rated.filter(p => p.price && p.price > 0);
+      const avgPrice = withPrice.length > 0
+        ? Math.round(withPrice.reduce((s, p) => s + p.price, 0) / withPrice.length)
+        : null;
+
+      document.getElementById('kpi-dashboard').innerHTML = `
+        <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-charcoal-500">Testede steder</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-herb-50 text-herb-600">${pct}%</span>
+          </div>
+          <div class="text-xl sm:text-2xl font-extrabold text-charcoal-900">
+            ${rated.length} <span class="text-xs sm:text-sm font-semibold text-charcoal-500">/ ${total}</span>
+          </div>
+          <div class="w-full h-1.5 bg-sand-100 rounded-full mt-2.5 overflow-hidden">
+            <div class="h-full bg-herb-600 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-charcoal-500">Højeste score</span>
+            <span class="text-sm">👑</span>
+          </div>
+          <div class="text-base sm:text-lg font-extrabold text-charcoal-900 truncate" title="${topPlace ? escapeHtml(topPlace.name) : ''}">
+            ${topPlace ? escapeHtml(topPlace.name) : 'Ingen endnu'}
+          </div>
+          <div class="text-xs font-semibold text-tahini-500 mt-1">
+            ${topPlace ? `${fmtNum(topPlace.score)} / 10` : 'Vurdér første sted'}
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-charcoal-500">Bedste value</span>
+            <span class="text-sm">💸</span>
+          </div>
+          <div class="text-base sm:text-lg font-extrabold text-charcoal-900 truncate" title="${bestValue ? escapeHtml(bestValue.name) : ''}">
+            ${bestValue ? escapeHtml(bestValue.name) : 'Ingen data'}
+          </div>
+          <div class="text-xs font-semibold text-herb-600 mt-1">
+            ${bestValue ? `${fmtNum(bestValue.krPerPoint)} kr./pt` : 'Kræver pris & score'}
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sand-200 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-charcoal-500">Gennemsnitspris</span>
+            <span class="text-sm">🏷️</span>
+          </div>
+          <div class="text-xl sm:text-2xl font-extrabold text-charcoal-900">
+            ${avgPrice ? `${avgPrice} kr.` : '–'}
+          </div>
+          <div class="text-[11px] text-charcoal-500 mt-1">
+            Blandt ${withPrice.length} steder m. pris
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== RENDER LISTE (CARDS & TABEL) ====================
+    function renderList() {
+      const search = document.getElementById('search-input').value.trim().toLowerCase();
+      const sortBy = document.getElementById('sort-select').value;
+
+      let list = getRankedPlaces().filter(p => {
+        if (statusFilter === 'rated' && p.score === null) return false;
+        if (statusFilter === 'unrated' && p.score !== null) return false;
+        if (quickFilters.homemade && !p.homemade) return false;
+        if (quickFilters.hummus && !p.hummus) return false;
+        if (quickFilters.drunk && !p.drunk) return false;
+        if (search) {
+          const hay = `${p.name} ${p.address} ${p.notes}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sortBy === 'rank') {
+          if (a.score === null && b.score === null) return a.name.localeCompare(b.name, 'da');
+          if (a.score === null) return 1;
+          if (b.score === null) return -1;
+          return b.score - a.score;
+        }
+        if (sortBy === 'name_asc') return a.name.localeCompare(b.name, 'da');
+        if (sortBy === 'price_asc') {
+          if (!a.price && !b.price) return a.name.localeCompare(b.name, 'da');
+          if (!a.price) return 1;
+          if (!b.price) return -1;
+          return a.price - b.price;
+        }
+        if (sortBy === 'kr_point_asc') {
+          if (a.krPerPoint === null && b.krPerPoint === null) return a.name.localeCompare(b.name, 'da');
+          if (a.krPerPoint === null) return 1;
+          if (b.krPerPoint === null) return -1;
+          return a.krPerPoint - b.krPerPoint;
+        }
+        if (sortBy === 'date_desc') {
+          if (!a.date && !b.date) return a.name.localeCompare(b.name, 'da');
+          if (!a.date) return 1;
+          if (!b.date) return -1;
+          return b.date.localeCompare(a.date);
+        }
+        return 0;
+      });
+
+      document.getElementById('results-count').textContent = `${list.length} steder`;
+      const container = document.getElementById('list-container');
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-sand-200 p-10 text-center">
+            <p class="text-charcoal-500 text-sm font-medium">Ingen steder matchede dine filtre.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (viewMode === 'cards') renderCardsView(list, container);
+      else renderTableView(list, container);
+    }
+
+    function getRankBadge(rank) {
+      if (rank === 1) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-tahini-100 text-tahini-500 font-extrabold text-xs border border-tahini-500/30">🥇 #1</span>`;
+      if (rank === 2) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-extrabold text-xs border border-slate-300">🥈 #2</span>`;
+      if (rank === 3) return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 font-extrabold text-xs border border-orange-200">🥉 #3</span>`;
+      if (rank !== null) return `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-sand-100 text-charcoal-700 font-bold text-xs">#${rank}</span>`;
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-sand-100 text-charcoal-500 font-semibold text-xs">Ikke testet</span>`;
+    }
+
+    function renderCardsView(list, container) {
+      container.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+          ${list.map(p => {
+            const isRated = p.score !== null;
+            const scorePct = isRated ? Math.min(100, (p.score / 10) * 100) : 0;
+            const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ', ' + p.address + ', Danmark')}`;
+
+            return `
+              <article class="bg-white rounded-2xl border border-sand-200 p-4 sm:p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3.5">
+                <div class="space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    ${getRankBadge(p.rank)}
+                    ${p.price ? `<span class="text-sm font-extrabold text-charcoal-900 bg-sand-50 px-2.5 py-1 rounded-lg border border-sand-200">${p.price} kr.</span>` : ''}
+                  </div>
+
+                  <div>
+                    <h3 class="text-base font-extrabold text-charcoal-900 leading-snug">${escapeHtml(p.name)}</h3>
+                    <a href="${mapsUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-charcoal-500 hover:text-chili-600 mt-0.5 transition">
+                      <span>📍</span> <span class="underline decoration-sand-300 underline-offset-2">${escapeHtml(p.address)}</span> <span>↗</span>
+                    </a>
+                  </div>
+
+                  ${isRated ? `
+                    <div class="bg-sand-50 rounded-xl p-3 border border-sand-200/70 space-y-2">
+                      <div class="flex items-baseline justify-between">
+                        <span class="text-xs font-bold text-charcoal-700">Samlet score</span>
+                        <div class="flex items-baseline gap-1">
+                          <span class="text-lg font-extrabold text-chili-600">${fmtNum(p.score)}</span>
+                          <span class="text-[11px] text-charcoal-500 font-medium">/ 10</span>
+                        </div>
+                      </div>
+                      <div class="w-full h-2 bg-sand-200 rounded-full overflow-hidden">
+                        <div class="h-full ${p.rank === 1 ? 'bg-tahini-500' : 'bg-herb-600'} rounded-full" style="width: ${scorePct}%"></div>
+                      </div>
+                      <div class="grid grid-cols-5 gap-1 pt-1 text-center text-[10px] font-semibold text-charcoal-500">
+                        <div title="Brød">🫓 ${p.broed ?? '–'}</div>
+                        <div title="Kød">🥩 ${p.koed ?? '–'}</div>
+                        <div title="Grønt & Dressing">🥗 ${p.groent ?? '–'}</div>
+                        <div title="Chili">🌶️ ${p.chili ?? '–'}</div>
+                        <div title="Størrelse">📏 ${p.stoerrelse ?? '–'}</div>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  <div class="flex flex-wrap gap-1.5">
+                    ${p.homemade ? `<span class="px-2 py-0.5 rounded-md bg-herb-50 text-herb-600 text-[11px] font-semibold">🫓 Hjemmelavet brød</span>` : ''}
+                    ${p.hummus ? `<span class="px-2 py-0.5 rounded-md bg-tahini-100 text-tahini-500 text-[11px] font-semibold">🥣 Gratis hummus</span>` : ''}
+                    ${p.drunk ? `<span class="px-2 py-0.5 rounded-md bg-chili-50 text-chili-600 text-[11px] font-semibold">🍻 Fuld-testet</span>` : ''}
+                    ${p.krPerPoint ? `<span class="px-2 py-0.5 rounded-md bg-sand-100 text-charcoal-700 text-[11px] font-semibold">${fmtNum(p.krPerPoint)} kr./pt</span>` : ''}
+                  </div>
+
+                  ${p.notes ? `<p class="text-xs text-charcoal-700 italic bg-sand-50/70 px-3 py-2 rounded-xl border border-sand-100">"${escapeHtml(p.notes)}"</p>` : ''}
+                </div>
+
+                <div class="flex items-center justify-between pt-3 border-t border-sand-100">
+                  <span class="text-[11px] text-charcoal-500 font-medium">
+                    ${isRated ? `Besøgt: ${fmtDate(p.date)}` : 'Klar til test'}
+                  </span>
+                  <button
+                    onclick="openModal('${p.id}')"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 ${isRated ? 'bg-sand-100 hover:bg-sand-200 text-charcoal-900' : 'bg-chili-500 hover:bg-chili-600 text-white shadow-xs'}"
+                  >
+                    Vurdér / Rediger
+                  </button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderTableView(list, container) {
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-sand-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-sand-100/80 border-b border-sand-200 text-xs font-bold text-charcoal-700 uppercase tracking-wider">
+                  <th class="py-3 px-3 sm:px-4">Rang</th>
+                  <th class="py-3 px-3 sm:px-4">Sted &amp; Adresse</th>
+                  <th class="py-3 px-3 text-right">Pris</th>
+                  <th class="py-3 px-3 text-right">Score</th>
+                  <th class="py-3 px-3 text-right hidden sm:table-cell">Kr./pt</th>
+                  <th class="py-3 px-3 text-center hidden md:table-cell">Tags</th>
+                  <th class="py-3 px-3 sm:px-4 text-right">Handling</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-sand-100">
+                ${list.map(p => {
+                  const isRated = p.score !== null;
+                  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ', ' + p.address + ', Danmark')}`;
+                  return `
+                    <tr class="hover:bg-sand-50/80 transition">
+                      <td class="py-3 px-3 sm:px-4 whitespace-nowrap">${getRankBadge(p.rank)}</td>
+                      <td class="py-3 px-3 sm:px-4">
+                        <div class="font-bold text-charcoal-900">${escapeHtml(p.name)}</div>
+                        <a href="${mapsUrl}" target="_blank" rel="noopener" class="text-xs text-charcoal-500 hover:text-chili-600">${escapeHtml(p.address)} ↗</a>
+                      </td>
+                      <td class="py-3 px-3 text-right font-semibold whitespace-nowrap">${p.price ? p.price + ' kr.' : '–'}</td>
+                      <td class="py-3 px-3 text-right font-extrabold ${isRated ? 'text-chili-600' : 'text-charcoal-500'} whitespace-nowrap">${isRated ? fmtNum(p.score) : '–'}</td>
+                      <td class="py-3 px-3 text-right text-xs font-semibold text-charcoal-700 whitespace-nowrap hidden sm:table-cell">${p.krPerPoint ? fmtNum(p.krPerPoint) : '–'}</td>
+                      <td class="py-3 px-3 text-center hidden md:table-cell whitespace-nowrap">
+                        <span title="Hjemmelavet brød" class="${p.homemade ? 'opacity-100' : 'opacity-20'}">🫓</span>
+                        <span title="Gratis hummus" class="${p.hummus ? 'opacity-100' : 'opacity-20'}">🥣</span>
+                        <span title="Fuld-testet" class="${p.drunk ? 'opacity-100' : 'opacity-20'}">🍻</span>
+                      </td>
+                      <td class="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
+                        <button
+                          onclick="openModal('${p.id}')"
+                          class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${isRated ? 'bg-sand-100 hover:bg-sand-200 text-charcoal-900' : 'bg-chili-500 hover:bg-chili-600 text-white'}"
+                        >
+                          ${isRated ? 'Rediger' : 'Vurdér'}
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== INTERAKTIVT KORT (LEAFLET) ====================
+    function initOrUpdateMap() {
+      if (!mapInstance) {
+        mapInstance = L.map('map').setView([55.655, 12.605], 13);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          maxZoom: 19
+        }).addTo(mapInstance);
+        markersLayer = L.layerGroup().addTo(mapInstance);
+      }
+
+      markersLayer.clearLayers();
+      const list = getRankedPlaces();
+
+      list.forEach(p => {
+        const isRated = p.score !== null;
+        let bgColor = '#8C857B'; // Grå for ikke-testet
+        if (isRated) {
+          if (p.rank === 1 || p.score >= 7.0) bgColor = '#D99B26'; // Guld
+          else if (p.score >= 6.0) bgColor = '#2D6A4F'; // Grøn
+          else bgColor = '#C84B31'; // Orange/Chili
+        }
+
+        const size = isRated ? 34 : 22;
+        const label = isRated ? fmtNum(p.score, 1) : '';
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-pin" style="width:${size}px;height:${size}px;background:${bgColor};color:#fff;">${label}</div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2]
+        });
+
+        const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.name + ', ' + p.address + ', Danmark')}`;
+
+        const popupHtml = `
+          <div style="min-width: 210px;">
+            <div style="font-weight: 800; font-size: 14px; color: #1F1D1A;">${escapeHtml(p.name)}</div>
+            <div style="font-size: 12px; color: #6B645B; margin-bottom: 8px;">📍 ${escapeHtml(p.address)}</div>
+            ${isRated ? `
+              <div style="display:flex; justify-content:space-between; background:#FAF7F2; padding:6px 10px; border-radius:10px; margin-bottom:8px; font-size:12px;">
+                <span><strong>#${p.rank}</strong> &bull; Score: <strong style="color:#C84B31;">${fmtNum(p.score)}</strong></span>
+                <span>${p.price ? p.price + ' kr.' : ''}</span>
+              </div>
+            ` : `<div style="font-size:11px; color:#6B645B; margin-bottom:8px;">Endnu ikke testet</div>`}
+            ${p.notes ? `<div style="font-size:11px; font-style:italic; color:#423E38; margin-bottom:10px;">"${escapeHtml(p.notes)}"</div>` : ''}
+            <div style="display:flex; gap:6px;">
+              <button onclick="openModal('${p.id}')" style="flex:1; background:#C84B31; color:#fff; border:none; padding:7px 10px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer;">
+                ${isRated ? 'Rediger' : 'Vurdér'}
+              </button>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" style="background:#F3EDE2; color:#1F1D1A; text-decoration:none; padding:7px 10px; border-radius:8px; font-size:11px; font-weight:700;">
+                Rute ↗
+              </a>
+            </div>
+          </div>
+        `;
+
+        L.marker([p.lat, p.lng], { icon }).bindPopup(popupHtml).addTo(markersLayer);
+      });
+
+      setTimeout(() => mapInstance.invalidateSize(), 150);
+    }
+
+    // ==================== STATISTIK & GRAFER (CHART.JS) ====================
+    function renderCharts() {
+      const rated = getRankedPlaces().filter(p => p.score !== null).sort((a, b) => b.score - a.score);
+      const emptyEl = document.getElementById('stats-empty');
+      const contentEl = document.getElementById('stats-content');
+
+      if (rated.length === 0) {
+        emptyEl.classList.remove('hidden');
+        contentEl.classList.add('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      contentEl.classList.remove('hidden');
+
+      Object.values(chartInstances).forEach(c => c.destroy());
+      chartInstances = {};
+
+      // 1. Top 10 søjlediagram
+      const top10 = rated.slice(0, 10);
+      chartInstances.scores = new Chart(document.getElementById('chart-scores'), {
+        type: 'bar',
+        data: {
+          labels: top10.map(p => p.name),
+          datasets: [{
+            label: 'Samlet score',
+            data: top10.map(p => p.score),
+            backgroundColor: top10.map((_, i) => i === 0 ? '#D99B26' : '#C84B31'),
+            borderRadius: 8,
+            maxBarThickness: 42
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, max: 10, grid: { color: '#F3EDE2' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      // 2. Scatter: Pris vs. Score
+      const withPrice = rated.filter(p => p.price && p.price > 0);
+      chartInstances.scatter = new Chart(document.getElementById('chart-scatter'), {
+        type: 'scatter',
+        data: {
+          datasets: [{
+            label: 'Durumsteder',
+            data: withPrice.map(p => ({ x: p.price, y: p.score, name: p.name })),
+            backgroundColor: '#2D6A4F',
+            pointRadius: 7,
+            pointHoverRadius: 9
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.raw.name}: ${ctx.raw.x} kr. | Score ${fmtNum(ctx.raw.y)}`
+              }
+            }
+          },
+          scales: {
+            x: { title: { display: true, text: 'Pris (kr.)' }, grid: { color: '#F3EDE2' } },
+            y: { title: { display: true, text: 'Samlet score' }, beginAtZero: true, max: 10, grid: { color: '#F3EDE2' } }
+          }
+        }
+      });
+
+      // 3. Kategori-gennemsnit
+      const avg = key => {
+        const vals = rated.map(p => p[key]).filter(v => v !== null && v !== undefined);
+        return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
+      };
+
+      chartInstances.categories = new Chart(document.getElementById('chart-categories'), {
+        type: 'bar',
+        data: {
+          labels: ['Brød', 'Kød', 'Grønt & Dressing', 'Chili', 'Størrelse'],
+          datasets: [{
+            label: 'Gennemsnit',
+            data: [avg('broed'), avg('koed'), avg('groent'), avg('chili'), avg('stoerrelse')],
+            backgroundColor: ['#D99B26', '#C84B31', '#2D6A4F', '#E07A5F', '#423E38'],
+            borderRadius: 8,
+            maxBarThickness: 44
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, max: 10, grid: { color: '#F3EDE2' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // ==================== MODAL & FORMULAR ====================
+    function openModal(id = null) {
+      const modal = document.getElementById('place-modal');
+      const titleEl = document.getElementById('modal-title');
+      const errorBox = document.getElementById('modal-error');
+      errorBox.classList.add('hidden');
+
+      // Hent gemt pinkode fra sessionStorage hvis den findes
+      try {
+        const savedPin = sessionStorage.getItem(PIN_SESSION_KEY);
+        if (savedPin) document.getElementById('field-pin').value = savedPin;
+      } catch (e) {}
+
+      if (id !== null) {
+        const p = places.find(x => x.id === String(id));
+        if (!p) return;
+
+        titleEl.textContent = p.score !== null ? `Rediger ${p.name}` : `Vurdér ${p.name}`;
+        document.getElementById('field-name').value = p.name;
+        document.getElementById('field-address').value = p.address;
+        document.getElementById('field-price').value = p.price || '';
+        document.getElementById('field-date').value = p.date || new Date().toISOString().split('T')[0];
+        document.getElementById('field-notes').value = p.notes || '';
+
+        setToggleState('homemade', !!p.homemade);
+        setToggleState('hummus', !!p.hummus);
+        setToggleState('drunk', !!p.drunk);
+
+        document.getElementById('field-is-rated').checked = true;
+        document.getElementById('slider-broed').value = p.broed || 6;
+        document.getElementById('slider-koed').value = p.koed || 6;
+        document.getElementById('slider-groent').value = p.groent || 6;
+        document.getElementById('slider-chili').value = p.chili || 6;
+        document.getElementById('slider-stoerrelse').value = p.stoerrelse || 6;
+      } else {
+        titleEl.textContent = 'Tilføj nyt sted';
+        document.getElementById('field-name').value = '';
+        document.getElementById('field-address').value = '';
+        document.getElementById('field-price').value = '';
+        document.getElementById('field-date').value = new Date().toISOString().split('T')[0];
+        document.getElementById('field-notes').value = '';
+
+        setToggleState('homemade', false);
+        setToggleState('hummus', false);
+        setToggleState('drunk', false);
+
+        document.getElementById('field-is-rated').checked = false;
+        document.getElementById('slider-broed').value = 6;
+        document.getElementById('slider-koed').value = 6;
+        document.getElementById('slider-groent').value = 6;
+        document.getElementById('slider-chili').value = 6;
+        document.getElementById('slider-stoerrelse').value = 6;
+      }
+
+      toggleRatingSection();
+      updateLivePreview();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('place-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function setToggleState(key, value) {
+      modalToggles[key] = value;
+      const btn = document.getElementById(`toggle-${key}`);
+      if (value) {
+        btn.textContent = 'Ja';
+        btn.className = 'w-full py-1.5 rounded-lg text-xs font-bold transition bg-herb-600 text-white border border-herb-600';
+      } else {
+        btn.textContent = 'Nej';
+        btn.className = 'w-full py-1.5 rounded-lg text-xs font-bold transition bg-white border border-sand-200 text-charcoal-500';
+      }
+    }
+
+    function toggleYesNo(key) {
+      setToggleState(key, !modalToggles[key]);
+    }
+
+    function toggleRatingSection() {
+      const isRated = document.getElementById('field-is-rated').checked;
+      document.getElementById('sliders-wrapper').style.display = isRated ? 'block' : 'none';
+      updateLivePreview();
+    }
+
+    function updateLivePreview() {
+      const isRated = document.getElementById('field-is-rated').checked;
+      const price = parseNum(document.getElementById('field-price').value);
+
+      const broed = parseInt(document.getElementById('slider-broed').value, 10);
+      const koed = parseInt(document.getElementById('slider-koed').value, 10);
+      const groent = parseInt(document.getElementById('slider-groent').value, 10);
+      const chili = parseInt(document.getElementById('slider-chili').value, 10);
+      const stoerrelse = parseInt(document.getElementById('slider-stoerrelse').value, 10);
+
+      document.getElementById('val-broed').textContent = broed;
+      document.getElementById('val-koed').textContent = koed;
+      document.getElementById('val-groent').textContent = groent;
+      document.getElementById('val-chili').textContent = chili;
+      document.getElementById('val-stoerrelse').textContent = stoerrelse;
+
+      if (!isRated) {
+        document.getElementById('preview-score').textContent = '–';
+        document.getElementById('preview-kr-point').textContent = '–';
+        return;
+      }
+
+      const score = (broed * 0.25) + (koed * 0.35) + (groent * 0.15) + (chili * 0.10) + (stoerrelse * 0.15);
+      document.getElementById('preview-score').textContent = fmtNum(score);
+      document.getElementById('preview-kr-point').textContent = (price && price > 0) ? `${fmtNum(price / score)} kr.` : '–';
+    }
+
+    // ==================== FANER & FILTRE ====================
+    function switchTab(tab) {
+      currentTab = tab;
+      ['list', 'map', 'stats'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+
+        // Desktop knapper
+        const dBtn = document.getElementById(`tab-btn-${t}`);
+        dBtn.className = t === tab
+          ? 'px-5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-white text-charcoal-900 shadow-sm'
+          : 'px-5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-charcoal-500 hover:text-charcoal-900';
+
+        // Mobil bund-knapper
+        const mBtn = document.getElementById(`mob-tab-${t}`);
+        mBtn.className = t === tab
+          ? 'flex flex-col items-center justify-center py-1.5 rounded-xl text-chili-600 bg-chili-50 font-bold text-xs transition'
+          : 'flex flex-col items-center justify-center py-1.5 rounded-xl text-charcoal-500 font-semibold text-xs transition';
+      });
+
+      if (tab === 'map') initOrUpdateMap();
+      if (tab === 'stats') renderCharts();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      document.getElementById('view-cards-btn').className = mode === 'cards'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-charcoal-900 shadow-sm transition'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-charcoal-500 hover:text-charcoal-900 transition';
+      document.getElementById('view-table-btn').className = mode === 'table'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-charcoal-900 shadow-sm transition'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-charcoal-500 hover:text-charcoal-900 transition';
+      renderList();
+    }
+
+    function setStatusFilter(val) {
+      statusFilter = val;
+      ['all', 'rated', 'unrated'].forEach(k => {
+        const btn = document.getElementById(`pill-${k}`);
+        btn.className = k === val
+          ? 'shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border border-charcoal-900 bg-charcoal-900 text-white transition'
+          : 'shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-charcoal-500 transition';
+      });
+      renderList();
+    }
+
+    function toggleQuickFilter(key) {
+      quickFilters[key] = !quickFilters[key];
+      const btn = document.getElementById(`filter-${key}`);
+      btn.className = quickFilters[key]
+        ? 'shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border border-chili-500 bg-chili-50 text-chili-600 transition'
+        : 'shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-sand-200 bg-sand-50 text-charcoal-700 hover:border-chili-500/50 transition';
+      renderList();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3000);
+    }
+
+    function refreshAll() {
+      renderKPIs();
+      renderList();
+      if (currentTab === 'map') initOrUpdateMap();
+      if (currentTab === 'stats') renderCharts();
+    }
+
+    // Opstart: vis cache straks (hvis den findes) og synkronisér live med Google Sheets
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromCache();
+      if (places.length > 0) refreshAll();
+      fetchPlacesFromSheet(false);
+    });
+  </script>
+</body>
+</html>
